@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Disaster Buddy</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f0f0f;
+      color: #f0f0f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    .title {
+      font-size: 12px;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+      color: #555;
+      margin-bottom: 2.5rem;
+    }
+
+    /* robot */
+    .robot-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 2rem;
+    }
+
+    .robot-circle {
+      width: 120px; height: 120px;
+      border-radius: 50%;
+      border: 1.5px solid #222;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 52px;
+      background: #161616;
+      transition: all 0.3s;
+      position: relative;
+    }
+
+    .robot-circle.listening {
+      border-color: #e05a2b;
+      box-shadow: 0 0 0 8px rgba(224,90,43,0.1);
+    }
+
+    .robot-circle.thinking {
+      border-color: #f0c040;
+      box-shadow: 0 0 0 8px rgba(240,192,64,0.1);
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    .robot-circle.speaking {
+      border-color: #2be08a;
+      box-shadow: 0 0 0 8px rgba(43,224,138,0.1);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    .status {
+      font-size: 13px;
+      color: #444;
+      margin-top: 14px;
+      min-height: 20px;
+      transition: color 0.3s;
+    }
+
+    .status.listening { color: #e05a2b; }
+    .status.thinking  { color: #f0c040; }
+    .status.speaking  { color: #2be08a; }
+
+    /* response box */
+    .reply-box {
+      width: 100%;
+      max-width: 480px;
+      background: #161616;
+      border: 1px solid #1e1e1e;
+      border-radius: 16px;
+      padding: 1.25rem 1.5rem;
+      font-size: 14px;
+      line-height: 1.8;
+      color: #ccc;
+      text-align: center;
+      min-height: 60px;
+      margin-bottom: 2rem;
+    }
+
+    .reply-box.empty { color: #333; font-size: 13px; }
+
+    /* language bar */
+    .lang-bar {
+      display: flex; gap: 8px;
+      flex-wrap: wrap; justify-content: center;
+      margin-bottom: 2rem;
+    }
+
+    .lang-btn {
+      padding: 6px 16px;
+      border-radius: 20px;
+      border: 1px solid #222;
+      background: #161616;
+      color: #555;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .lang-btn.active {
+      border-color: #e05a2b;
+      color: #e05a2b;
+      background: #1e1010;
+    }
+
+    /* mic button */
+    .mic-btn {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      border: 1.5px solid #222;
+      background: #161616;
+      color: #555;
+      font-size: 26px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s;
+      margin-bottom: 2rem;
+    }
+
+    .mic-btn:hover { border-color: #e05a2b; color: #e05a2b; }
+    .mic-btn.recording {
+      border-color: #e05a2b;
+      color: #e05a2b;
+      background: #1e1010;
+      animation: pulse 1s infinite;
+    }
+
+    .hint { font-size: 11px; color: #333; }
+  </style>
+</head>
+<body>
+
+  <p class="title">Disaster Buddy</p>
+
+  <div class="robot-wrap">
+    <div class="robot-circle" id="robot">🤖</div>
+    <p class="status" id="status">Press mic and speak</p>
+  </div>
+
+  <div class="reply-box empty" id="replyBox">
+    Ask me what to do in any emergency...
+  </div>
+
+  <div class="lang-bar">
+    <button class="lang-btn active" data-lang="en" onclick="setLang(this)">English</button>
+    <button class="lang-btn" data-lang="hi" onclick="setLang(this)">Hindi</button>
+    <button class="lang-btn" data-lang="mr" onclick="setLang(this)">Marathi</button>
+    <button class="lang-btn" data-lang="ja" onclick="setLang(this)">Japanese</button>
+    <button class="lang-btn" data-lang="ta" onclick="setLang(this)">Tamil</button>
+  </div>
+
+  <button class="mic-btn" id="micBtn" onclick="toggleMic()">🎙️</button>
+
+  <p class="hint">Tap the mic and say your emergency</p>
+
+  <script>
+    let lang = "en";
+    let recognition = null;
+    let isRecording = false;
+
+    function setLang(btn) {
+      document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      lang = btn.dataset.lang;
+    }
+
+    function setStatus(text, cls) {
+      const s = document.getElementById('status');
+      const r = document.getElementById('robot');
+      s.textContent = text;
+      s.className = 'status ' + (cls || '');
+      r.className = 'robot-circle ' + (cls || '');
+    }
+
+    function toggleMic() {
+      if (isRecording) {
+        recognition && recognition.stop();
+        return;
+      }
+
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        alert("Voice not supported in this browser. Use Chrome!");
+        return;
+      }
+
+      const langMap = { en:'en-US', hi:'hi-IN', mr:'mr-IN', ja:'ja-JP', ta:'ta-IN' };
+      recognition = new SR();
+      recognition.lang = langMap[lang] || 'en-US';
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        isRecording = true;
+        document.getElementById('micBtn').classList.add('recording');
+        setStatus('Listening...', 'listening');
+      };
+
+      recognition.onresult = async (e) => {
+        const question = e.results[0][0].transcript;
+        setStatus('Thinking...', 'thinking');
+        document.getElementById('replyBox').classList.remove('empty');
+        document.getElementById('replyBox').textContent = '...';
+
+        try {
+          const res = await fetch('/ask', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question, lang })
+          });
+          const data = await res.json();
+          document.getElementById('replyBox').textContent = data.reply;
+
+          if (data.audio) {
+            setStatus('Speaking...', 'speaking');
+            const audio = new Audio(data.audio + '?t=' + Date.now());
+            audio.play();
+            audio.onended = () => setStatus('Press mic and speak', '');
+          }
+        } catch(err) {
+          document.getElementById('replyBox').textContent = 'Something went wrong. Try again.';
+          setStatus('Press mic and speak', '');
+        }
+      };
+
+      recognition.onerror = () => {
+        setStatus('Mic error. Try again.', '');
+        isRecording = false;
+        document.getElementById('micBtn').classList.remove('recording');
+      };
+
+      recognition.onend = () => {
+        isRecording = false;
+        document.getElementById('micBtn').classList.remove('recording');
+      };
+
+      recognition.start();
+    }
+  </script>
+</body>
+</html>
